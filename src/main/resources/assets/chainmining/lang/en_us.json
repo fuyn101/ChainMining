@@ -1,0 +1,22 @@
+{
+  "shape.chainmining.shapeless": "Shapeless Chain",
+  "shape.chainmining.plane": "Facing Line",
+  "shape.chainmining.tunnel": "3x3 Tunnel",
+  "match.chainmining.meta_only": "Block State",
+  "match.chainmining.nbt_only": "Block Entity Data",
+  "match.chainmining.nbt_meta": "State + Block Entity Data",
+  "match.chainmining.registry_only": "Block Type",
+  "overlay.chainmining.disabled": "Count: %s | Preview disabled",
+  "overlay.chainmining.count": "Count: %s | Rendered: %s | Hidden: %s",
+  "overlay.chainmining.info": "Match: %s  Range: %s",
+  "message.chainmining.shape": "Chain shape: %s",
+  "message.chainmining.match_mode": "Match mode: %s",
+  "message.chainmining.range": "Neighbor range: %s",
+  "key.chainmining.enable": "Hold Chain Mining",
+  "key.chainmining.cycle_shape": "Cycle Chain Shape",
+  "key.chainmining.cycle_match": "Cycle Match Mode",
+  "key.chainmining.cycle_range": "Cycle Neighbor Range",
+  "key.categories.chainmining": "Chain Mining",
+  "enchantment.chainmining.chainmining": "Chain Mining",
+  "item.chainmining.chain_upgrade_core": "Chain Upgrade Core"
+}

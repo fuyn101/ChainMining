@@ -1,109 +1,75 @@
 package github.starfall063.chainmining;
 
-import com.cleanroommc.configanytime.ConfigAnytime;
-import net.minecraftforge.common.config.Config;
-import net.minecraftforge.common.config.ConfigManager;
-import net.minecraftforge.fml.client.event.ConfigChangedEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.neoforged.neoforge.common.ModConfigSpec;
 
-@Mod.EventBusSubscriber(modid = Tags.MOD_ID)
-@Config(modid = Tags.MOD_ID, name = Tags.MOD_ID)
-public class ChainMiningConfig {
-    @Config.Name("Client")
-    public static final Client CLIENT = new Client();
+import java.util.List;
 
-    @Config.Name("Server")
-    public static final Server SERVER = new Server();
-
-    public static class Client {
-        @Config.Name("ChainMiningShape")
-        @Config.Comment({"Chain mining shape: shapeless, plane, tunnel.", "连锁形状: 无形状, 单向, 隧道"})
-        public String chainMiningShape = "shapeless";
-
-        @Config.Name("ChainMiningMatchMode")
-        @Config.Comment({"Block match mode: meta, nbt, registry, nbt_meta.", "方块匹配模式: 仅meta, 仅nbt, 仅注册名, meta和nbt"})
-        public String chainMiningMatchMode = "meta";
-
-        @Config.Name("ChainMiningHudPosition")
-        @Config.Comment({"HUD overlay position: top_left, top_right.", "HUD位置: 左上, 右上"})
-        public String chainMiningHudPosition = "top_left";
-
-        @Config.Name("ChainMiningPreviewColor")
-        @Config.Comment({"Preview wireframe color in hex ARGB, or 'rainbow' (e.g. FFE65CEB)", "预览边框颜色, 或 'rainbow' (十六进制ARGB, 例如: FFE65CEB)"})
-        public String chainMiningPreviewColor = "FFE65CEB";
-
-        @Config.Name("ChainMiningPreviewRenderLimit")
-        @Config.Comment({"Maximum number of renders for a single chain mining preview.", "单次连锁预览的最大渲染数量"})
-        @Config.RangeInt(min = 1, max = 1024)
-        public int chainMiningPreviewRenderLimit = 128;
-
-        @Config.Name("ChainMiningNeighborRange")
-        @Config.Comment({"Shapeless chain mining neighbor search radius. (5 = up to 5 blocks away)", "连锁挖掘相邻搜索半径 (5=最多5格远)"})
-        @Config.RangeInt(min = 1, max = 5)
-        public int chainMiningNeighborRange = 1;
-
-        @Config.Name("ChainMiningEnablePreview")
-        @Config.Comment({"Render chain mining preview outline.",
-                "是否渲染连锁预览边框"})
-        public boolean chainMiningEnablePreview = true;
-    }
-
-    public static class Server {
-        @Config.Name("ChainMiningRequireEnchantment")
-        @Config.Comment({"After enabling, you need Chain Enchant or upgrade to use Chain (game restart required).", "启用后需要连锁附魔或升级才能使用连锁 (需要重启游戏)"})
-        @Config.RequiresMcRestart
-        public boolean chainMiningRequireEnchantment = false;
-
-        @Config.Name("ChainMiningMaxBlocks")
-        @Config.Comment({"Maximum number of chain mining at once.", "单次连锁的最大数量"})
-        @Config.RangeInt(min = 1, max = 1024)
-        public int chainMiningMaxBlocks = 128;
-
-        @Config.Name("ChainMiningExhaustionPerBlock")
-        @Config.Comment({"Exhaustion added for each block mined by chain mining.", "连锁每个方块消耗的饥饿值"})
-        @Config.RangeDouble(min = 0.0D, max = 20.0D)
-        public double chainMiningExhaustionPerBlock = 0.1;
-
-        @Config.Name("ChainMiningMinFoodLevel")
-        @Config.Comment({"Minimum food level required to start or continue survival-mode chain mining.", "生存模式下继续或触发连锁需要的最低饥饿值"})
-        @Config.RangeDouble(min = 0.0, max = 20.0)
-        public double chainMiningMinFoodLevel = 0.1;
-
-        @Config.Name("ChainMiningIgnoreHeldItem")
-        @Config.Comment({"When enabled, chain mining activates regardless of the item held in hand.", "启用时, 无论是否手持物品或工具都可进行连锁"})
-        public boolean chainMiningIgnoreHeldItem = false;
-
-        @Config.Name("ChainMiningRefreshInterval")
-        @Config.Comment({"Server preview recompute interval in ticks. (0=off, 1=every tick, higher=less frequent)", "服务端预览更新间隔(tick) (0=关闭周期重算, 1=每tick, 越大越不频繁)"})
-        @Config.RangeInt(min = 0, max = 20)
-        public int chainMiningPreviewRefreshInterval = 1;
-
-        @Config.Name("ChainMiningToolBlackList")
-        @Config.Comment({"Items that will NOT trigger chain mining, supports wildcards. (e.g. minecraft:diamond:pickaxe)", "不会触发连锁的物品列表, 支持通配符 (例如: minecraft:diamond:pickaxe)"})
-        public String[] chainMiningToolBlackList = {};
-
-        @Config.Name("ChainMiningBlockBlackList")
-        @Config.Comment({"Blocks that will NOT be chain mined, supports wildcards. (e.g. minecraft:stone:0)", "连锁黑名单, 支持通配符 (例: minecraft:stone:0)"})
-        public String[] chainMiningBlockBlackList = {};
-
-        @Config.Name("ChainMiningNbtMatchKeys")
-        @Config.Comment({"Whitelist of tags on blocks matched when NBT matching is enabled.", "启用nbt匹配时匹配的方块所带有的标签白名单"})
-        public String[] chainMiningNbtMatchKeys = {
-                "id",
-                "tier",
-                "type"
-        };
-    }
+public final class ChainMiningConfig {
+    public static final ModConfigSpec CLIENT_SPEC;
+    public static final ModConfigSpec SERVER_SPEC;
+    public static final Client CLIENT;
+    public static final Server SERVER;
 
     static {
-        ConfigAnytime.register(ChainMiningConfig.class);
+        ModConfigSpec.Builder clientBuilder = new ModConfigSpec.Builder();
+        CLIENT = new Client(clientBuilder);
+        CLIENT_SPEC = clientBuilder.build();
+
+        ModConfigSpec.Builder serverBuilder = new ModConfigSpec.Builder();
+        SERVER = new Server(serverBuilder);
+        SERVER_SPEC = serverBuilder.build();
     }
 
-    @SubscribeEvent
-    public static void onConfigChanged(ConfigChangedEvent.OnConfigChangedEvent event) {
-        if (event.getModID().equals(Tags.MOD_ID)) {
-            ConfigManager.sync(Tags.MOD_ID, Config.Type.INSTANCE);
+    private ChainMiningConfig() {
+    }
+
+    public static final class Client {
+        public final ModConfigSpec.ConfigValue<String> shape;
+        public final ModConfigSpec.ConfigValue<String> matchMode;
+        public final ModConfigSpec.ConfigValue<String> hudPosition;
+        public final ModConfigSpec.ConfigValue<String> previewColor;
+        public final ModConfigSpec.IntValue previewRenderLimit;
+        public final ModConfigSpec.IntValue neighborRange;
+        public final ModConfigSpec.BooleanValue enablePreview;
+
+        private Client(ModConfigSpec.Builder builder) {
+            builder.push("client");
+            shape = builder.define("shape", "shapeless");
+            matchMode = builder.define("matchMode", "meta");
+            hudPosition = builder.define("hudPosition", "top_left");
+            previewColor = builder.define("previewColor", "FFE65CEB");
+            previewRenderLimit = builder.defineInRange("previewRenderLimit", 128, 1, 1024);
+            neighborRange = builder.defineInRange("neighborRange", 1, 1, 5);
+            enablePreview = builder.define("enablePreview", true);
+            builder.pop();
         }
+    }
+
+    public static final class Server {
+        public final ModConfigSpec.BooleanValue requireEnchantment;
+        public final ModConfigSpec.IntValue maxBlocks;
+        public final ModConfigSpec.DoubleValue exhaustionPerBlock;
+        public final ModConfigSpec.IntValue minFoodLevel;
+        public final ModConfigSpec.BooleanValue ignoreHeldItem;
+        public final ModConfigSpec.ConfigValue<List<? extends String>> toolBlacklist;
+        public final ModConfigSpec.ConfigValue<List<? extends String>> blockBlacklist;
+        public final ModConfigSpec.ConfigValue<List<? extends String>> nbtMatchKeys;
+
+        private Server(ModConfigSpec.Builder builder) {
+            builder.push("server");
+            requireEnchantment = builder.define("requireEnchantment", false);
+            maxBlocks = builder.defineInRange("maxBlocks", 128, 1, 1024);
+            exhaustionPerBlock = builder.defineInRange("exhaustionPerBlock", 0.1D, 0D, 20D);
+            minFoodLevel = builder.defineInRange("minFoodLevel", 1, 0, 20);
+            ignoreHeldItem = builder.define("ignoreHeldItem", false);
+            toolBlacklist = builder.defineListAllowEmpty("toolBlacklist", List.of(), ChainMiningConfig::isString);
+            blockBlacklist = builder.defineListAllowEmpty("blockBlacklist", List.of(), ChainMiningConfig::isString);
+            nbtMatchKeys = builder.defineListAllowEmpty("nbtMatchKeys", List.of("id", "tier", "type"), ChainMiningConfig::isString);
+            builder.pop();
+        }
+    }
+
+    private static boolean isString(Object value) {
+        return value instanceof String;
     }
 }

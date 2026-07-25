@@ -1,142 +1,123 @@
 package github.starfall063.chainmining.network;
 
-import github.starfall063.chainmining.Tags;
+import github.starfall063.chainmining.ChainMining;
+import github.starfall063.chainmining.ChainMiningConfig;
+import github.starfall063.chainmining.server.ChainMiningPreview;
+import github.starfall063.chainmining.util.BlockMatchMode;
 import github.starfall063.chainmining.util.ChainMiningStateManager;
+import github.starfall063.chainmining.util.ChainShapeMode;
 import io.netty.buffer.ByteBuf;
-import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
-import net.minecraftforge.fml.common.FMLCommonHandler;
-import net.minecraftforge.fml.common.network.ByteBufUtils;
-import net.minecraftforge.fml.common.network.NetworkRegistry;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
-import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
-import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
-import net.minecraftforge.fml.common.network.simpleimpl.SimpleNetworkWrapper;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public final class ChainMiningNetwork {
-    public static final SimpleNetworkWrapper CHANNEL = NetworkRegistry.INSTANCE.newSimpleChannel(Tags.MOD_ID);
+    private static final int MAX_PREVIEW_POSITIONS = 1024;
 
     private ChainMiningNetwork() {
-
     }
 
-    public static class PreviewMessage implements IMessage {
-        int totalCount;
-        long[] pos;
+    public static void register(RegisterPayloadHandlersEvent event) {
+        var registrar = event.registrar("1");
+        registrar.playToServer(StatePayload.TYPE, StatePayload.STREAM_CODEC, ChainMiningNetwork::handleState);
+        registrar.playToClient(PreviewPayload.TYPE, PreviewPayload.STREAM_CODEC, ChainMiningNetwork::handlePreview);
+    }
 
-        public PreviewMessage() {
+    public static void sendState(StatePayload payload) {
+        PacketDistributor.sendToServer(payload);
+    }
 
-        }
-        public PreviewMessage(int totalCount, long[] pos) {
-            this.totalCount = totalCount;
-            this.pos = pos;
-        }
+    public static void sendPreview(ServerPlayer player, int total, List<BlockPos> positions) {
+        PacketDistributor.sendToPlayer(player, new PreviewPayload(total, positions));
+    }
 
-        @Override
-        public void fromBytes(ByteBuf buf) {
-            totalCount = buf.readInt();
-            int n = buf.readInt();
-            pos = new long[n];
-            for (int i = 0; i < n; i++) {
-                pos[i] = buf.readLong();
-            }
-        }
+    private static void handleState(StatePayload payload, IPayloadContext context) {
+        if (!(context.player() instanceof ServerPlayer player)) return;
+        ChainMiningStateManager.PlayerState state = ChainMiningStateManager.serverState(player.getUUID());
+        state.enabled = payload.enabled();
+        state.shape = payload.shape();
+        state.matchMode = payload.matchMode();
+        state.neighborRange = Math.clamp(payload.neighborRange(), 1, 5);
+        state.hitFace = payload.hitFace();
+        state.target = payload.target();
+        ChainMiningPreview.recompute(player);
+    }
 
-        @Override
-        public void toBytes(ByteBuf buf) {
-            buf.writeInt(totalCount);
-            buf.writeInt(pos.length);
-            for (long p : pos) {
-                buf.writeLong(p);
-            }
-        }
+    private static void handlePreview(PreviewPayload payload, IPayloadContext context) {
+        ChainMiningStateManager.setPreview(payload.total(), payload.positions());
+    }
 
-        public static class Handler implements IMessageHandler<PreviewMessage, IMessage> {
+    public record StatePayload(boolean enabled, ChainShapeMode shape, BlockMatchMode matchMode, int neighborRange,
+                               Direction hitFace, BlockPos target) implements CustomPacketPayload {
+        public static final Type<StatePayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(ChainMining.MOD_ID, "state"));
+        public static final StreamCodec<ByteBuf, StatePayload> STREAM_CODEC = new StreamCodec<>() {
             @Override
-            public IMessage onMessage(PreviewMessage message, MessageContext ctx) {
-                FMLCommonHandler.instance().getWorldThread(ctx.netHandler).addScheduledTask(() -> {
-
-                    List<BlockPos> blocks = new ArrayList<>(message.pos.length);
-                    for (long p : message.pos) {
-                        blocks.add(BlockPos.fromLong(p));
-                    }
-                   ChainMiningStateManager.setPreviewBlocks(blocks);
-                   ChainMiningStateManager.setPreviewTotal(message.totalCount);
-                   ChainMiningStateManager.setPreviewRendered(blocks.size());
-                   ChainMiningStateManager.setPreviewHidden(Math.max(0, message.totalCount - blocks.size()));
-                });
-                return null;
+            public StatePayload decode(ByteBuf buffer) {
+                boolean enabled = buffer.readBoolean();
+                ChainShapeMode shape = enumValue(ChainShapeMode.values(), buffer.readUnsignedByte(), ChainShapeMode.SHAPELESS);
+                BlockMatchMode mode = enumValue(BlockMatchMode.values(), buffer.readUnsignedByte(), BlockMatchMode.META_ONLY);
+                int range = buffer.readUnsignedByte();
+                int faceIndex = buffer.readByte();
+                Direction face = enumValue(Direction.values(), faceIndex, Direction.UP);
+                BlockPos target = buffer.readBoolean() ? BlockPos.of(buffer.readLong()) : null;
+                return new StatePayload(enabled, shape, mode, range, face, target);
             }
+
+            @Override
+            public void encode(ByteBuf buffer, StatePayload payload) {
+                buffer.writeBoolean(payload.enabled);
+                buffer.writeByte(payload.shape.ordinal());
+                buffer.writeByte(payload.matchMode.ordinal());
+                buffer.writeByte(payload.neighborRange);
+                buffer.writeByte(payload.hitFace == null ? -1 : payload.hitFace.ordinal());
+                buffer.writeBoolean(payload.target != null);
+                if (payload.target != null) buffer.writeLong(payload.target.asLong());
+            }
+        };
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
         }
     }
 
-    public static class StateMessage implements IMessage {
-        boolean enabled;
-        String shape = "SHAPELESS";
-        String matchMode = "meta";
-        int neighborRange = 1;
-        int hitFaceOrdinal = -1;
-        boolean hasTarget;
-        long originPos;
-
-        public StateMessage() {
-
-        }
-
-        public StateMessage(boolean enabled, String shape, String matchMode, int neighborRange, int hitFaceOrdinal, boolean hasTarget, long originPos) {
-            this.enabled = enabled;
-            this.shape = shape;
-            this.matchMode = matchMode;
-            this.neighborRange = neighborRange;
-            this.hitFaceOrdinal = hitFaceOrdinal;
-            this.hasTarget = hasTarget;
-            this.originPos = originPos;
-        }
-
-        @Override
-        public void fromBytes(ByteBuf buf) {
-            enabled = buf.readBoolean();
-            shape = ByteBufUtils.readUTF8String(buf);
-            matchMode = ByteBufUtils.readUTF8String(buf);
-            neighborRange = buf.readInt();
-            hitFaceOrdinal = buf.readInt();
-            hasTarget = buf.readBoolean();
-            originPos = buf.readLong();
-        }
-
-        @Override
-        public void toBytes(ByteBuf buf) {
-            buf.writeBoolean(enabled);
-            ByteBufUtils.writeUTF8String(buf, shape);
-            ByteBufUtils.writeUTF8String(buf, matchMode);
-            buf.writeInt(neighborRange);
-            buf.writeInt(hitFaceOrdinal);
-            buf.writeBoolean(hasTarget);
-            buf.writeLong(originPos);
-        }
-
-        public static class Handler implements IMessageHandler<StateMessage, IMessage> {
+    public record PreviewPayload(int total, List<BlockPos> positions) implements CustomPacketPayload {
+        public static final Type<PreviewPayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(ChainMining.MOD_ID, "preview"));
+        public static final StreamCodec<ByteBuf, PreviewPayload> STREAM_CODEC = new StreamCodec<>() {
             @Override
-            public IMessage onMessage(StateMessage message, MessageContext context) {
-                EntityPlayerMP playerMP = context.getServerHandler().player;
-
-                playerMP.getServerWorld().addScheduledTask(() -> {
-                    ChainMiningStateManager.PlayerState playerState = ChainMiningStateManager.getServerState(playerMP.getUniqueID());
-                    playerState.enabled = message.enabled;
-                    playerState.shape = message.shape;
-                    playerState.matchMode = message.matchMode;
-                    playerState.neighborRange = Math.max(1, Math.min(message.neighborRange, 5));
-                    playerState.hitFace = (message.hitFaceOrdinal < 0 || message.hitFaceOrdinal >= EnumFacing.values().length) ? null : EnumFacing.values()[message.hitFaceOrdinal];
-                    playerState.hasTarget = message.hasTarget;
-                    playerState.originPos = message.originPos;
-                    playerState.dirty = true;
-                });
-                return null;
+            public PreviewPayload decode(ByteBuf buffer) {
+                int total = Math.max(0, buffer.readInt());
+                int size = Math.clamp(buffer.readInt(), 0, MAX_PREVIEW_POSITIONS);
+                List<BlockPos> positions = new ArrayList<>(size);
+                for (int i = 0; i < size; i++) positions.add(BlockPos.of(buffer.readLong()));
+                return new PreviewPayload(total, List.copyOf(positions));
             }
+
+            @Override
+            public void encode(ByteBuf buffer, PreviewPayload payload) {
+                int size = Math.min(payload.positions.size(), MAX_PREVIEW_POSITIONS);
+                buffer.writeInt(payload.total);
+                buffer.writeInt(size);
+                for (int i = 0; i < size; i++) buffer.writeLong(payload.positions.get(i).asLong());
+            }
+        };
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
         }
+    }
+
+    private static <T> T enumValue(T[] values, int index, T fallback) {
+        return index >= 0 && index < values.length ? values[index] : fallback;
     }
 }

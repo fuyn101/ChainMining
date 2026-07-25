@@ -1,289 +1,163 @@
 package github.starfall063.chainmining.util;
 
+import github.starfall063.chainmining.ChainMining;
 import github.starfall063.chainmining.ChainMiningConfig;
-import github.starfall063.chainmining.compact.TConstructCompact;
-import github.starfall063.chainmining.enchantment.CMEnchantment;
-import net.minecraft.block.Block;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.enchantment.EnchantmentHelper;
-import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
-import net.minecraftforge.common.ForgeHooks;
-import net.minecraftforge.fml.common.Loader;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.level.block.state.BlockState;
 
-import java.util.*;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Queue;
+import java.util.Set;
 
 public final class ChainMiningHooks {
+    private static final Map<Integer, List<BlockPos>> OFFSETS = new HashMap<>();
+
+    private ChainMiningHooks() {
+    }
+
     public static boolean isToolBlacklisted(ItemStack tool) {
         if (tool.isEmpty()) return false;
-        ResourceLocation id = tool.getItem().getRegistryName();
-        if (id == null) return false;
-        String name = id.toString();
-        for (String entry : ChainMiningConfig.SERVER.chainMiningToolBlackList) {
-            if (entry.trim().equalsIgnoreCase(name)) return true;
-            if (matchesWildcard(entry.trim(), name)) return true;
-        }
-        return false;
+        String id = BuiltInRegistries.ITEM.getKey(tool.getItem()).toString();
+        return matchesAny(ChainMiningConfig.SERVER.toolBlacklist.get(), id);
     }
 
-    public static boolean hasChainMiningAbility(ItemStack tool) {
-        if (!ChainMiningConfig.SERVER.chainMiningRequireEnchantment) return true;
-        if (ChainMiningConfig.SERVER.chainMiningIgnoreHeldItem) return true;
-        if (!tool.isEmpty() && EnchantmentHelper.getEnchantmentLevel(CMEnchantment.INSTANCE, tool) > 0) return true;
-        if (Loader.isModLoaded("tconstruct") && TConstructCompact.hasChainMiningModifier(tool)) return true;
-        return false;
+    public static boolean isBlockBlacklisted(BlockState state) {
+        String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+        return matchesAny(ChainMiningConfig.SERVER.blockBlacklist.get(), id);
     }
 
-    public static boolean isBlockBlacklisted(World world, BlockPos pos, IBlockState state) {
-        Block block = state.getBlock();
-        ResourceLocation id = block.getRegistryName();
-        if (id == null) return false;
-        String regName = id.toString();
-        int meta = block.getMetaFromState(state);
-        String fullId = regName + ":" + meta;
-        for (String entry : ChainMiningConfig.SERVER.chainMiningBlockBlackList) {
-            String e = entry.trim();
-            if (e.isEmpty()) continue;
-            if (matchesWildcard(e, regName) || matchesWildcard(e, fullId)) return true;
-        }
-        return false;
+    public static boolean hasChainMiningAbility(ServerPlayer player, ItemStack tool) {
+        if (!ChainMiningConfig.SERVER.requireEnchantment.get() || ChainMiningConfig.SERVER.ignoreHeldItem.get()) return true;
+        var enchantment = player.registryAccess().lookupOrThrow(Registries.ENCHANTMENT)
+                .getOrThrow(ChainMining.CHAIN_MINING_ENCHANTMENT);
+        return EnchantmentHelper.getItemEnchantmentLevel(enchantment, tool) > 0;
     }
 
-    public static boolean canChainMineBlock(World world, BlockPos pos, IBlockState state, EntityPlayer player, ItemStack held) {
-        if (world == null || pos == null || state == null || state.getBlock().isAir(state, world, pos)) return false;
-
-        if (player != null && player.capabilities.isCreativeMode) return true;
-
-       boolean canHarvest = player != null && ForgeHooks.canHarvestBlock(state.getBlock(), player, world, pos);
-
-        if (player != null && state.getPlayerRelativeBlockHardness(player, world, pos) <= 0F) return false;
-       if (ChainMiningConfig.SERVER.chainMiningIgnoreHeldItem) return true;
-       return canHarvest;
+    public static boolean canMine(ServerLevel level, BlockPos pos, BlockState state, ServerPlayer player) {
+        if (state.isAir() || !level.hasChunkAt(pos) || state.getDestroyProgress(player, level, pos) <= 0F) return false;
+        return player.getAbilities().instabuild || ChainMiningConfig.SERVER.ignoreHeldItem.get() || state.canHarvestBlock(level, pos, player);
     }
 
-    public static List<BlockPos> scanBlocks(World world, BlockPos startPos, IBlockState startState, BlockIdentity sourceId, BlockMatchMode matchMode, int maxBlocks, int neighborRange, EntityPlayer player, ChainShapeMode shapeMode, EnumFacing hitFace) {
-        if (hitFace == null && player != null) {
-            hitFace = player.getHorizontalFacing();
-        }
-
-        ItemStack tool = (player != null) ? player.getHeldItemMainhand() : ItemStack.EMPTY;
-        return switch (shapeMode) {
-            case PLANE ->
-                    scanDirectional(world, startPos, hitFace, startState, sourceId, matchMode, maxBlocks, player, tool, neighborRange);
-            case TUNNEL ->
-                    scanTunnel(world, startPos, hitFace, startState, sourceId, matchMode, maxBlocks, player, tool, neighborRange);
-            default ->
-                    scanShapeless(world, startPos, startState, sourceId, matchMode, maxBlocks, neighborRange, player, tool);
+    public static List<BlockPos> scan(ServerLevel level, BlockPos origin, BlockIdentity source, BlockMatchMode matchMode,
+                                      int maxBlocks, int neighborRange, ServerPlayer player, ChainShapeMode shape, Direction hitFace) {
+        return switch (shape) {
+            case PLANE -> scanLine(level, origin, source, matchMode, maxBlocks, neighborRange, player, hitFace);
+            case TUNNEL -> scanTunnel(level, origin, source, matchMode, maxBlocks, neighborRange, player, hitFace);
+            case SHAPELESS -> scanShapeless(level, origin, source, matchMode, maxBlocks, neighborRange, player);
         };
     }
 
-    private static List<BlockPos> scanDirectional(
-            World world,
-            BlockPos origin,
-            EnumFacing face,
-            IBlockState startState,
-            BlockIdentity sourceId,
-            BlockMatchMode matchMode,
-            int maxBlocks,
-            EntityPlayer player,
-            ItemStack tool,
-            int neighborRange) {
+    private static List<BlockPos> scanLine(ServerLevel level, BlockPos origin, BlockIdentity source, BlockMatchMode mode,
+                                           int max, int range, ServerPlayer player, Direction face) {
         List<BlockPos> result = new ArrayList<>();
-        result.add(origin);
-
+        result.add(origin.immutable());
         if (face == null) return result;
-
-        EnumFacing dir = face.getOpposite();
-        int gap = 0;
-        for (int depth = 1; result.size() < maxBlocks; depth++) {
-            BlockPos next = origin.offset(dir, depth);
-            IBlockState state = world.getBlockState(next);
-
-            if (state.getBlock().isAir(state, world, next)
-                    || isBlockBlacklisted(world, next, state)
-                    || !canChainMineBlock(world, next, state, player, tool)
-                    || !sourceId.matches(world, next, state, matchMode)) {
-                gap++;
-                if (gap > neighborRange) break;
-                continue;
+        Direction direction = face.getOpposite();
+        int gaps = 0;
+        for (int depth = 1; result.size() < max && depth <= max + range; depth++) {
+            BlockPos pos = origin.relative(direction, depth);
+            if (matches(level, pos, source, mode, player)) {
+                gaps = 0;
+                result.add(pos.immutable());
+            } else if (++gaps > range) {
+                break;
             }
-            gap = 0;
-            result.add(next);
         }
         return result;
     }
 
-    private static List<BlockPos> scanTunnel(
-            World world,
-            BlockPos startPos,
-            EnumFacing face,
-            IBlockState startState,
-            BlockIdentity sourceId,
-            BlockMatchMode matchMode,
-            int maxBlocks,
-            EntityPlayer player,
-            ItemStack tool,
-            int neighborRange) {
+    private static List<BlockPos> scanTunnel(ServerLevel level, BlockPos origin, BlockIdentity source, BlockMatchMode mode,
+                                             int max, int range, ServerPlayer player, Direction face) {
         List<BlockPos> result = new ArrayList<>();
-        Set<BlockPos> added = new HashSet<>();
-        if (face == null) {
-            result.add(startPos);
-            return result;
-        }
-        result.add(startPos);
-        added.add(startPos);
-
-        EnumFacing dir = face.getOpposite();
-        EnumFacing.Axis axis = dir.getAxis();
-        int gap = 0;
-
-        for (int depth = 0; result.size() < maxBlocks; depth++) {
-            BlockPos center = startPos.offset(dir, depth);
-            boolean layerHit = false;
-
-            for (int a = -1; a <= 1; a++) {
-                for (int b = -1; b <= 1; b++) {
-                    if (result.size() >= maxBlocks) break;
-                    BlockPos candidate = switch (axis) {
-                        case X -> center.add(0, a, b);
-                        case Y -> center.add(a, 0, b);
-                        default -> center.add(a, b, 0);
+        Set<BlockPos> visited = new HashSet<>();
+        result.add(origin.immutable());
+        visited.add(origin.immutable());
+        if (face == null) return result;
+        Direction direction = face.getOpposite();
+        int gaps = 0;
+        for (int depth = 0; result.size() < max && depth <= max + range; depth++) {
+            BlockPos center = origin.relative(direction, depth);
+            boolean layerMatched = false;
+            for (int a = -1; a <= 1 && result.size() < max; a++) {
+                for (int b = -1; b <= 1 && result.size() < max; b++) {
+                    BlockPos pos = switch (direction.getAxis()) {
+                        case X -> center.offset(0, a, b);
+                        case Y -> center.offset(a, 0, b);
+                        case Z -> center.offset(a, b, 0);
                     };
-
-                    if (!added.add(candidate)) continue;
-
-                    IBlockState state = world.getBlockState(candidate);
-
-                    if (state.getBlock().isAir(state, world, candidate)
-                            || isBlockBlacklisted(world, candidate, state)
-                            || !canChainMineBlock(world, candidate, state, player, tool)
-                            || !sourceId.matches(world, candidate, state, matchMode)) continue;
-                    result.add(candidate);
-                    layerHit = true;
+                    if (!visited.add(pos.immutable()) || !matches(level, pos, source, mode, player)) continue;
+                    result.add(pos.immutable());
+                    layerMatched = true;
                 }
             }
-            if (depth > 0) {
-                if (layerHit) gap = 0;
-                else { gap++; if (gap > neighborRange) break; }
-            }
+            if (depth > 0 && !layerMatched && ++gaps > range) break;
+            if (layerMatched) gaps = 0;
         }
         return result;
     }
 
-    private static List<BlockPos> scanShapeless(
-            World world,
-            BlockPos startPos,
-            IBlockState startState,
-            BlockIdentity sourceId,
-            BlockMatchMode matchMode,
-            int maxBlocks,
-            int neighborRange,
-            EntityPlayer player,
-            ItemStack tool) {
+    private static List<BlockPos> scanShapeless(ServerLevel level, BlockPos origin, BlockIdentity source, BlockMatchMode mode,
+                                                int max, int range, ServerPlayer player) {
+        List<BlockPos> result = new ArrayList<>();
         Set<BlockPos> visited = new HashSet<>();
         Queue<BlockPos> queue = new ArrayDeque<>();
-        List<BlockPos> result = new ArrayList<>();
-        visited.add(startPos);
-        queue.add(startPos);
-        result.add(startPos);
-
-        while (!queue.isEmpty() && result.size() < maxBlocks) {
-            BlockPos current = queue.poll();
-            for (BlockPos next : getNeighbors(current, neighborRange)) {
-                if (visited.contains(next)) continue;
-                visited.add(next);
-                IBlockState nextState = world.getBlockState(next);
-                if (nextState.getBlock().isAir(nextState, world, next)) continue;
-                if (isBlockBlacklisted(world, next, nextState)) continue;
-                if (!canChainMineBlock(world, next, nextState, player, tool)) continue;
-                if (!sourceId.matches(world, next, nextState, matchMode)) continue;
-                if (result.size() >= maxBlocks) break;
-                queue.add(next);
-                result.add(next);
+        BlockPos start = origin.immutable();
+        result.add(start);
+        visited.add(start);
+        queue.add(start);
+        List<BlockPos> offsets = OFFSETS.computeIfAbsent(range, ChainMiningHooks::createOffsets);
+        int visitLimit = Math.max(max * offsets.size(), max);
+        while (!queue.isEmpty() && result.size() < max && visited.size() <= visitLimit) {
+            BlockPos current = queue.remove();
+            for (BlockPos offset : offsets) {
+                BlockPos pos = current.offset(offset);
+                if (!visited.add(pos.immutable()) || !matches(level, pos, source, mode, player)) continue;
+                BlockPos immutable = pos.immutable();
+                result.add(immutable);
+                queue.add(immutable);
+                if (result.size() >= max) break;
             }
-            if (result.size() >= maxBlocks) break;
         }
         return result;
     }
 
-    private static List<BlockPos> getNeighbors(BlockPos pos, int range) {
-        List<BlockPos> neighbors = new ArrayList<>();
+    private static boolean matches(ServerLevel level, BlockPos pos, BlockIdentity source, BlockMatchMode mode, ServerPlayer player) {
+        if (!level.hasChunkAt(pos)) return false;
+        BlockState state = level.getBlockState(pos);
+        return !isBlockBlacklisted(state) && canMine(level, pos, state, player) && source.matches(level, pos, state, mode);
+    }
+
+    private static List<BlockPos> createOffsets(int range) {
+        List<BlockPos> offsets = new ArrayList<>();
         for (int x = -range; x <= range; x++) {
             for (int y = -range; y <= range; y++) {
                 for (int z = -range; z <= range; z++) {
-                    if (x == 0 && y == 0 && z == 0) continue;
-                    neighbors.add(pos.add(x, y, z));
+                    if (x != 0 || y != 0 || z != 0) offsets.add(new BlockPos(x, y, z));
                 }
             }
         }
-        neighbors.sort(Comparator.comparingDouble(p -> p.distanceSq(pos)));
-        return neighbors;
+        offsets.sort(Comparator.comparingDouble(pos -> pos.distSqr(BlockPos.ZERO)));
+        return List.copyOf(offsets);
     }
 
-    public static void executeChainMining(EntityPlayerMP player, List<BlockPos> blocks, ItemStack tool) {
-        World world = player.world;
-        for (BlockPos pos : blocks) {
-            IBlockState state = world.getBlockState(pos);
-            if (state.getBlock().isAir(state, world, pos)) continue;
-
-            if (!player.capabilities.isCreativeMode) {
-                if (player.getFoodStats().getFoodLevel() < ChainMiningConfig.SERVER.chainMiningMinFoodLevel) break;
-            }
-
-            player.interactionManager.tryHarvestBlock(pos);
-            if (!player.capabilities.isCreativeMode) {
-                player.addExhaustion((float) ChainMiningConfig.SERVER.chainMiningExhaustionPerBlock);
-            }
-       }
-    }
-
-    private static boolean matchesWildcard(String pattern, String text) {
-        String[] parts = pattern.split("\\*", -1);
-        StringBuilder regex = new StringBuilder();
-        for (int i = 0; i < parts.length; i++) {
-            if (i > 0) regex.append(".*");
-            regex.append(java.util.regex.Pattern.quote(parts[i]));
+    private static boolean matchesAny(List<? extends String> patterns, String value) {
+        for (String pattern : patterns) {
+            String trimmed = pattern.trim();
+            if (!trimmed.isEmpty() && WildcardMatcher.matches(trimmed, value)) return true;
         }
-        return text.matches(regex.toString());
-    }
-
-    public static final class ItemKey {
-        private final Item item;
-        private final int meta;
-        private final NBTTagCompound tag;
-
-        public ItemKey(ItemStack stack) {
-            this.item = stack.getItem();
-            this.meta = stack.getMetadata();
-            this.tag = stack.hasTagCompound() ? Objects.requireNonNull(stack.getTagCompound()).copy() : null;
-        }
-
-        public ItemStack toStack() {
-            ItemStack stack = new ItemStack(item, 1, meta);
-            if (tag != null) stack.setTagCompound(tag.copy());
-            return stack;
-        }
-
-        @Override
-        public boolean equals(Object object) {
-            if (this == object) return true;
-            if (!(object instanceof ItemKey other)) return false;
-            return this.item == other.item && this.meta == other.meta && Objects.equals(this.tag, other.tag);
-        }
-
-        @Override
-        public int hashCode() {
-            int hash = item.hashCode();
-            hash = 31 * hash + meta;
-            hash = 31 * hash + (tag != null ? tag.hashCode() : 0);
-            return hash;
-        }
+        return false;
     }
 }

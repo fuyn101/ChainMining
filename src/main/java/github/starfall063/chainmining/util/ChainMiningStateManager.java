@@ -1,7 +1,7 @@
 package github.starfall063.chainmining.util;
 
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 
 import java.util.List;
 import java.util.Map;
@@ -9,74 +9,59 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 public final class ChainMiningStateManager {
-    private static volatile List<BlockPos> previewBlocks;
-    private static volatile EnumFacing hitFace;
+    private static volatile List<BlockPos> previewBlocks = List.of();
     private static volatile int previewTotal;
-    private static volatile int previewRendered;
-    private static volatile int previewHidden;
     private static volatile boolean clientEnabled;
     private static final Map<UUID, PlayerState> SERVER_STATES = new ConcurrentHashMap<>();
+
+    private ChainMiningStateManager() {
+    }
+
+    public static PlayerState serverState(UUID id) {
+        return SERVER_STATES.computeIfAbsent(id, ignored -> new PlayerState());
+    }
+
+    public static boolean isServerEnabled(UUID id) {
+        PlayerState state = SERVER_STATES.get(id);
+        return state != null && state.enabled;
+    }
+
+    public static void clearServerState(UUID id) {
+        SERVER_STATES.remove(id);
+    }
 
     public static boolean isClientEnabled() {
         return clientEnabled;
     }
 
-    public static void setClientEnabled(boolean value) {
-        clientEnabled = value;
+    public static void setClientEnabled(boolean enabled) {
+        clientEnabled = enabled;
+        if (!enabled) clearPreview();
     }
 
-    public static PlayerState getServerState(UUID id) {
-        return SERVER_STATES.computeIfAbsent(id, k -> new PlayerState());
-    }
-
-    public static boolean isServerEnabled(UUID id) {
-        return SERVER_STATES.get(id) != null && SERVER_STATES.get(id).enabled;
-    }
-
-    public static void clearServerState(UUID id ) {
-        SERVER_STATES.remove(id);
-    }
-
-    private ChainMiningStateManager() {}
-
-    public static EnumFacing getHitFace() {
-        return hitFace;
-    }
-
-    public static void setHitFace(EnumFacing face) {
-        hitFace = face;
-    }
-
-    public static List<BlockPos> getPreviewBlocks() {
+    public static List<BlockPos> previewBlocks() {
         return previewBlocks;
     }
 
-    public static void setPreviewBlocks(List<BlockPos> blocks) {
-        previewBlocks = blocks;
+    public static int previewTotal() {
+        return previewTotal;
+    }
+
+    public static void setPreview(int total, List<BlockPos> blocks) {
+        previewTotal = total;
+        previewBlocks = List.copyOf(blocks);
     }
 
     public static void clearPreview() {
-        previewBlocks = null;
-        previewTotal = 0;
-        previewRendered = 0;
-        previewHidden = 0;
+        setPreview(0, List.of());
     }
-
-    public static int getPreviewTotal() { return previewTotal; }
-    public static void setPreviewTotal(int n) { previewTotal = n; }
-    public static int getPreviewRendered() { return previewRendered; }
-    public static void setPreviewRendered(int n) { previewRendered = n; }
-    public static int getPreviewHidden() { return previewHidden; }
-    public static void setPreviewHidden(int n) { previewHidden = n; }
 
     public static final class PlayerState {
         public boolean enabled;
-        public String shape = "SHAPELESS";
-        public String matchMode = "meta";
+        public ChainShapeMode shape = ChainShapeMode.SHAPELESS;
+        public BlockMatchMode matchMode = BlockMatchMode.META_ONLY;
         public int neighborRange = 1;
-        public EnumFacing hitFace = EnumFacing.UP;
-        public boolean hasTarget;
-        public long originPos;
-        public boolean dirty;
+        public Direction hitFace = Direction.UP;
+        public BlockPos target;
     }
 }

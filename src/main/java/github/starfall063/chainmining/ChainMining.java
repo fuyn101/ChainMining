@@ -1,41 +1,32 @@
 package github.starfall063.chainmining;
 
-import github.starfall063.chainmining.compact.TConstructCompact;
-import github.starfall063.chainmining.proxy.CommonProxy;
-import net.minecraftforge.fml.common.Loader;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.common.SidedProxy;
-import net.minecraftforge.fml.common.event.FMLInitializationEvent;
-import net.minecraftforge.fml.common.event.FMLPostInitializationEvent;
-import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
+import github.starfall063.chainmining.network.ChainMiningNetwork;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
+import net.neoforged.neoforge.registries.DeferredItem;
+import net.neoforged.neoforge.registries.DeferredRegister;
 
-@Mod(modid = Tags.MOD_ID, name = Tags.MOD_NAME, version = Tags.VERSION, dependencies = "required-after:configanytime;" + "after:tconstruct")
-public class ChainMining {
-    public static final Logger logger = LogManager.getLogger(Tags.MOD_NAME);
+@Mod(ChainMining.MOD_ID)
+public final class ChainMining {
+    public static final String MOD_ID = "chainmining";
+    public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(MOD_ID);
+    public static final DeferredItem<Item> CHAIN_UPGRADE_CORE = ITEMS.registerSimpleItem("chain_upgrade_core");
+    public static final ResourceKey<Enchantment> CHAIN_MINING_ENCHANTMENT = ResourceKey.create(
+            Registries.ENCHANTMENT,
+            ResourceLocation.fromNamespaceAndPath(MOD_ID, "chainmining")
+    );
 
-    @SidedProxy(
-            clientSide = "github.starfall063.chainmining.proxy.ClientProxy",
-            serverSide = "github.starfall063.chainmining.proxy.CommonProxy"
-    )
-    public static CommonProxy proxy;
-
-    @Mod.EventHandler
-    public void preInit(FMLPreInitializationEvent event) {
-        proxy.preInit(event);
-        if (Loader.isModLoaded("tconstruct") && ChainMiningConfig.SERVER.chainMiningRequireEnchantment) {
-            TConstructCompact.register();
-        }
-    }
-
-    @Mod.EventHandler
-    public void init(FMLInitializationEvent event) {
-        proxy.init(event);
-    }
-
-    @Mod.EventHandler
-    public void postInit(FMLPostInitializationEvent event) {
-        proxy.postInit(event);
+    public ChainMining(IEventBus modBus, ModContainer container) {
+        ITEMS.register(modBus);
+        modBus.addListener(ChainMiningNetwork::register);
+        container.registerConfig(ModConfig.Type.CLIENT, ChainMiningConfig.CLIENT_SPEC);
+        container.registerConfig(ModConfig.Type.SERVER, ChainMiningConfig.SERVER_SPEC);
     }
 }

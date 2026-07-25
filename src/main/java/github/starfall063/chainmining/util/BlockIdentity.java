@@ -1,123 +1,53 @@
 package github.starfall063.chainmining.util;
 
 import github.starfall063.chainmining.ChainMiningConfig;
-import net.minecraft.block.Block;
-import net.minecraft.block.state.IBlockState;
-import net.minecraft.nbt.NBTTagCompound;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 
-import java.util.HashSet;
 import java.util.Objects;
-import java.util.Set;
 
-public final class BlockIdentity {
-    private final String blockId;
-    private final int meta;
-    private final NBTTagCompound nbt;
-
-    private static final Set<String> KEY_WHITELIST = new HashSet<>();
-    private static volatile String[] lastNbtKeys = null;
-
-    static void refreshWhitelist() {
-        String[] keys = ChainMiningConfig.SERVER.chainMiningNbtMatchKeys;
-        if (keys == lastNbtKeys) return;
-        lastNbtKeys = keys;
-        KEY_WHITELIST.clear();
-        for (String key : keys) {
-            String trimmed = key.trim();
-            if (!trimmed.isEmpty()) {
-                KEY_WHITELIST.add(trimmed);
-            }
-        }
+public record BlockIdentity(ResourceLocation blockId, BlockState state, CompoundTag data) {
+    public static BlockIdentity from(Level level, BlockPos pos, BlockState state, BlockMatchMode mode) {
+        ResourceLocation id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
+        return new BlockIdentity(id, mode.shouldMatchMeta() ? state : null, mode.shouldMatchNbt() ? blockEntityData(level, pos) : null);
     }
 
-    private static NBTTagCompound getBlockNbt(World world, BlockPos pos) {
-        TileEntity te = world.getTileEntity(pos);
-        if (te == null) return null;
-        NBTTagCompound nbt = new NBTTagCompound();
-        te.writeToNBT(nbt);
-        return nbt;
+    public boolean matches(Level level, BlockPos pos, BlockState other, BlockMatchMode mode) {
+        if (!blockId.equals(BuiltInRegistries.BLOCK.getKey(other.getBlock()))) return false;
+        if (mode.shouldMatchMeta() && !Objects.equals(state, other)) return false;
+        return !mode.shouldMatchNbt() || Objects.equals(data, blockEntityData(level, pos));
     }
 
-    private static NBTTagCompound extractWhitelistNbt(NBTTagCompound nbt) {
-        if (nbt == null || nbt.isEmpty()) return null;
-        NBTTagCompound result = new NBTTagCompound();
-        for (String key : KEY_WHITELIST) {
-            String[] parts = key.split("\\.");
-            copyByPath(nbt, result, parts);
+    private static CompoundTag blockEntityData(Level level, BlockPos pos) {
+        BlockEntity blockEntity = level.getBlockEntity(pos);
+        if (blockEntity == null) return null;
+
+        CompoundTag source = blockEntity.saveWithFullMetadata(level.registryAccess());
+        CompoundTag result = new CompoundTag();
+        for (String configuredPath : ChainMiningConfig.SERVER.nbtMatchKeys.get()) {
+            copyPath(source, result, configuredPath.trim().split("\\."), 0);
         }
         return result.isEmpty() ? null : result;
     }
 
-    private static void copyByPath(NBTTagCompound source, NBTTagCompound result, String[] path) {
-        copyByPath(source, result, path, 0);
-    }
-
-    private static void copyByPath(NBTTagCompound source, NBTTagCompound result, String[] path, int index) {
+    private static void copyPath(CompoundTag source, CompoundTag target, String[] path, int index) {
+        if (path.length == 0 || path[index].isEmpty() || !source.contains(path[index])) return;
         String key = path[index];
-        if (!source.hasKey(key)) return;
-
-        boolean isLast = (index == path.length - 1);
-        if (isLast) {
-            result.setTag(key, source.getTag(key).copy());
-        } else {
-            NBTTagCompound subSource = source.getCompoundTag(key);
-            NBTTagCompound subResult = new NBTTagCompound();
-            result.setTag(key, subResult);
-            copyByPath(subSource, subResult, path, index + 1);
+        Tag value = source.get(key);
+        if (value == null) return;
+        if (index == path.length - 1) {
+            target.put(key, value.copy());
+            return;
         }
-    }
-
-    private BlockIdentity(String blockId, int meta, NBTTagCompound nbt) {
-        this.blockId = blockId;
-        this.meta = meta;
-        this.nbt = nbt;
-    }
-
-    public static BlockIdentity from(World world, BlockPos pos, IBlockState state, BlockMatchMode matchMode) {
-        Block block = state.getBlock();
-        ResourceLocation id = block.getRegistryName();
-        if (id == null) return null;
-
-        String blockId = id.toString();
-        blockId = normalizeBlockId(blockId);
-
-        int meta = matchMode.shouldMatchMeta() ? block.getMetaFromState(state) : -1;
-
-        NBTTagCompound nbt = null;
-        if (matchMode.shouldMatchNbt()) {
-            refreshWhitelist();
-            NBTTagCompound rawNbt = getBlockNbt(world, pos);
-            nbt = extractWhitelistNbt(rawNbt);
-        }
-
-        return new BlockIdentity(blockId, meta, nbt);
-    }
-
-    public boolean matches(World world, BlockPos pos, IBlockState state, BlockMatchMode matchMode) {
-        if (matchMode.shouldMatchNbt()) refreshWhitelist();
-        
-        ResourceLocation id = state.getBlock().getRegistryName();
-        if (id == null) return false;
-        String targetBockId = normalizeBlockId(id.toString());
-        if (!this.blockId.equals(targetBockId)) return false;
-
-        if (matchMode.shouldMatchMeta() && this.meta != state.getBlock().getMetaFromState(state)) return false;
-        if (matchMode.shouldMatchNbt()) {
-            NBTTagCompound rawNbt = getBlockNbt(world, pos);
-            NBTTagCompound otherNbt = extractWhitelistNbt(rawNbt);
-            if (!Objects.equals(this.nbt, otherNbt)) return false;
-        }
-        return true;
-    }
-
-    private static String normalizeBlockId(String blockId) {
-        if ("minecraft:lit_redstone_ore".equals(blockId)) {
-            return "minecraft:redstone_ore";
-        }
-        return blockId;
+        if (!(value instanceof CompoundTag sourceChild)) return;
+        CompoundTag targetChild = target.contains(key) ? target.getCompound(key) : new CompoundTag();
+        copyPath(sourceChild, targetChild, path, index + 1);
+        if (!targetChild.isEmpty()) target.put(key, targetChild);
     }
 }
