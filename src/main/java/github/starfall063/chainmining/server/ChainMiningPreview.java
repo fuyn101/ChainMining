@@ -38,8 +38,8 @@ public final class ChainMiningPreview {
             ChainMiningNetwork.sendPreview(player, 0, List.of());
             return;
         }
-        BlockIdentity identity = BlockIdentity.from(level, target, blockState, state.matchMode);
-        List<BlockPos> blocks = ChainMiningHooks.scan(level, target, identity, state.matchMode,
+        BlockIdentity identity = BlockIdentity.from(blockState);
+        List<BlockPos> blocks = ChainMiningHooks.scan(level, target, identity,
                 ChainMiningConfig.SERVER.maxBlocks.get(), state.neighborRange, player, state.shape, state.hitFace);
         ChainMiningNetwork.sendPreview(player, blocks.size(), blocks.subList(0, Math.min(blocks.size(), 1024)));
     }

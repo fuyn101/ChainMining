@@ -47,12 +47,11 @@ public final class ChainMiningEvents {
         if (!player.getAbilities().instabuild) {
             if (ChainMiningHooks.isToolBlacklisted(tool) || ChainMiningHooks.isBlockBlacklisted(originState)
                     || !ChainMiningHooks.canMine(level, origin, originState, player)
-                    || !ChainMiningHooks.hasChainMiningAbility(player, tool)
-                    || player.getFoodData().getFoodLevel() < ChainMiningConfig.SERVER.minFoodLevel.get()) return;
+                    || !ChainMiningHooks.hasChainMiningAbility(player, tool)) return;
         }
 
-        BlockIdentity identity = BlockIdentity.from(level, origin, originState, playerState.matchMode);
-        List<BlockPos> blocks = ChainMiningHooks.scan(level, origin, identity, playerState.matchMode,
+        BlockIdentity identity = BlockIdentity.from(originState);
+        List<BlockPos> blocks = ChainMiningHooks.scan(level, origin, identity,
                 ChainMiningConfig.SERVER.maxBlocks.get(), playerState.neighborRange, player, playerState.shape, playerState.hitFace);
         if (blocks.size() <= 1) return;
 
@@ -61,7 +60,6 @@ public final class ChainMiningEvents {
         SESSIONS.put(id, session);
         try {
             for (BlockPos pos : blocks) {
-                if (!player.getAbilities().instabuild && player.getFoodData().getFoodLevel() < ChainMiningConfig.SERVER.minFoodLevel.get()) break;
                 BlockState state = level.getBlockState(pos);
                 ItemStack currentTool = player.getMainHandItem();
                 if (!player.getAbilities().instabuild && (ChainMiningHooks.isToolBlacklisted(currentTool)

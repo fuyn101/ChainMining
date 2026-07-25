@@ -51,16 +51,16 @@ public final class ChainMiningHooks {
         return player.getAbilities().instabuild || ChainMiningConfig.SERVER.ignoreHeldItem.get() || state.canHarvestBlock(level, pos, player);
     }
 
-    public static List<BlockPos> scan(ServerLevel level, BlockPos origin, BlockIdentity source, BlockMatchMode matchMode,
+    public static List<BlockPos> scan(ServerLevel level, BlockPos origin, BlockIdentity source,
                                       int maxBlocks, int neighborRange, ServerPlayer player, ChainShapeMode shape, Direction hitFace) {
         return switch (shape) {
-            case PLANE -> scanLine(level, origin, source, matchMode, maxBlocks, neighborRange, player, hitFace);
-            case TUNNEL -> scanTunnel(level, origin, source, matchMode, maxBlocks, neighborRange, player, hitFace);
-            case SHAPELESS -> scanShapeless(level, origin, source, matchMode, maxBlocks, neighborRange, player);
+            case PLANE -> scanLine(level, origin, source, maxBlocks, neighborRange, player, hitFace);
+            case TUNNEL -> scanTunnel(level, origin, source, maxBlocks, neighborRange, player, hitFace);
+            case SHAPELESS -> scanShapeless(level, origin, source, maxBlocks, neighborRange, player);
         };
     }
 
-    private static List<BlockPos> scanLine(ServerLevel level, BlockPos origin, BlockIdentity source, BlockMatchMode mode,
+    private static List<BlockPos> scanLine(ServerLevel level, BlockPos origin, BlockIdentity source,
                                            int max, int range, ServerPlayer player, Direction face) {
         List<BlockPos> result = new ArrayList<>();
         result.add(origin.immutable());
@@ -69,7 +69,7 @@ public final class ChainMiningHooks {
         int gaps = 0;
         for (int depth = 1; result.size() < max && depth <= max + range; depth++) {
             BlockPos pos = origin.relative(direction, depth);
-            if (matches(level, pos, source, mode, player)) {
+            if (matches(level, pos, source, player)) {
                 gaps = 0;
                 result.add(pos.immutable());
             } else if (++gaps > range) {
@@ -79,7 +79,7 @@ public final class ChainMiningHooks {
         return result;
     }
 
-    private static List<BlockPos> scanTunnel(ServerLevel level, BlockPos origin, BlockIdentity source, BlockMatchMode mode,
+    private static List<BlockPos> scanTunnel(ServerLevel level, BlockPos origin, BlockIdentity source,
                                              int max, int range, ServerPlayer player, Direction face) {
         List<BlockPos> result = new ArrayList<>();
         Set<BlockPos> visited = new HashSet<>();
@@ -98,7 +98,7 @@ public final class ChainMiningHooks {
                         case Y -> center.offset(a, 0, b);
                         case Z -> center.offset(a, b, 0);
                     };
-                    if (!visited.add(pos.immutable()) || !matches(level, pos, source, mode, player)) continue;
+                    if (!visited.add(pos.immutable()) || !matches(level, pos, source, player)) continue;
                     result.add(pos.immutable());
                     layerMatched = true;
                 }
@@ -109,7 +109,7 @@ public final class ChainMiningHooks {
         return result;
     }
 
-    private static List<BlockPos> scanShapeless(ServerLevel level, BlockPos origin, BlockIdentity source, BlockMatchMode mode,
+    private static List<BlockPos> scanShapeless(ServerLevel level, BlockPos origin, BlockIdentity source,
                                                 int max, int range, ServerPlayer player) {
         List<BlockPos> result = new ArrayList<>();
         Set<BlockPos> visited = new HashSet<>();
@@ -124,7 +124,7 @@ public final class ChainMiningHooks {
             BlockPos current = queue.remove();
             for (BlockPos offset : offsets) {
                 BlockPos pos = current.offset(offset);
-                if (!visited.add(pos.immutable()) || !matches(level, pos, source, mode, player)) continue;
+                if (!visited.add(pos.immutable()) || !matches(level, pos, source, player)) continue;
                 BlockPos immutable = pos.immutable();
                 result.add(immutable);
                 queue.add(immutable);
@@ -134,10 +134,10 @@ public final class ChainMiningHooks {
         return result;
     }
 
-    private static boolean matches(ServerLevel level, BlockPos pos, BlockIdentity source, BlockMatchMode mode, ServerPlayer player) {
+    private static boolean matches(ServerLevel level, BlockPos pos, BlockIdentity source, ServerPlayer player) {
         if (!level.hasChunkAt(pos)) return false;
         BlockState state = level.getBlockState(pos);
-        return !isBlockBlacklisted(state) && canMine(level, pos, state, player) && source.matches(level, pos, state, mode);
+        return !isBlockBlacklisted(state) && canMine(level, pos, state, player) && source.matches(state);
     }
 
     private static List<BlockPos> createOffsets(int range) {

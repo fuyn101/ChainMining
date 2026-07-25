@@ -59,7 +59,6 @@ public final class ChainMiningStateManager {
     public static final class PlayerState {
         public boolean enabled;
         public ChainShapeMode shape = ChainShapeMode.SHAPELESS;
-        public BlockMatchMode matchMode = BlockMatchMode.META_ONLY;
         public int neighborRange = 1;
         public Direction hitFace = Direction.UP;
         public BlockPos target;

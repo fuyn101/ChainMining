@@ -6,7 +6,6 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import github.starfall063.chainmining.ChainMining;
 import github.starfall063.chainmining.ChainMiningConfig;
 import github.starfall063.chainmining.network.ChainMiningNetwork;
-import github.starfall063.chainmining.util.BlockMatchMode;
 import github.starfall063.chainmining.util.ChainMiningStateManager;
 import github.starfall063.chainmining.util.ChainShapeMode;
 import net.minecraft.client.KeyMapping;
@@ -86,7 +85,6 @@ public final class ChainMiningClient {
             ClientSnapshot snapshot = new ClientSnapshot(
                     enabled,
                     ChainShapeMode.fromName(ChainMiningConfig.CLIENT.shape.get()),
-                    BlockMatchMode.fromName(ChainMiningConfig.CLIENT.matchMode.get()),
                     ChainMiningConfig.CLIENT.neighborRange.get(),
                     face,
                     target
@@ -94,7 +92,7 @@ public final class ChainMiningClient {
             if (!snapshot.equals(lastSent)) {
                 lastSent = snapshot;
                 ChainMiningNetwork.sendState(new ChainMiningNetwork.StatePayload(
-                        snapshot.enabled, snapshot.shape, snapshot.matchMode, snapshot.range, snapshot.face, snapshot.target
+                        snapshot.enabled, snapshot.shape, snapshot.range, snapshot.face, snapshot.target
                 ));
             }
         }
@@ -106,12 +104,7 @@ public final class ChainMiningClient {
             double wheel = event.getScrollDeltaY();
             if (wheel == 0D) return;
 
-            if (Screen.hasControlDown()) {
-                BlockMatchMode current = BlockMatchMode.fromName(ChainMiningConfig.CLIENT.matchMode.get());
-                BlockMatchMode next = wheel > 0D ? current.previous() : current.next();
-                ChainMiningConfig.CLIENT.matchMode.set(next.getSerializedName());
-                status(Component.translatable("message.chainmining.match_mode", Component.translatable(next.getTranslationKey())));
-            } else if (Screen.hasAltDown()) {
+            if (Screen.hasAltDown()) {
                 int current = ChainMiningConfig.CLIENT.neighborRange.get();
                 int next = wheel > 0D ? current - 1 : current + 1;
                 if (next < 1) next = 5;
@@ -134,11 +127,10 @@ public final class ChainMiningClient {
             Minecraft minecraft = Minecraft.getInstance();
             if (minecraft.player == null || minecraft.options.hideGui) return;
 
-            BlockMatchMode mode = BlockMatchMode.fromName(ChainMiningConfig.CLIENT.matchMode.get());
             ChainShapeMode shape = ChainShapeMode.fromName(ChainMiningConfig.CLIENT.shape.get());
             List<Component> lines = List.of(
-                    Component.translatable(mode.getTranslationKey()).append(" / ").append(Component.translatable(shape.getTranslationKey())),
-                    Component.translatable("overlay.chainmining.info", Component.translatable(mode.getTranslationKey()), ChainMiningConfig.CLIENT.neighborRange.get()),
+                    Component.translatable(shape.getTranslationKey()),
+                    Component.translatable("overlay.chainmining.info", ChainMiningConfig.CLIENT.neighborRange.get()),
                     previewText()
             );
 
@@ -212,7 +204,7 @@ public final class ChainMiningClient {
         if (minecraft.player != null) minecraft.player.displayClientMessage(component, true);
     }
 
-    private record ClientSnapshot(boolean enabled, ChainShapeMode shape, BlockMatchMode matchMode, int range,
+    private record ClientSnapshot(boolean enabled, ChainShapeMode shape, int range,
                                   Direction face, BlockPos target) {
     }
 }

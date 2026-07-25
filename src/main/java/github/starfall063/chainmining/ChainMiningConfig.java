@@ -25,7 +25,6 @@ public final class ChainMiningConfig {
 
     public static final class Client {
         public final ModConfigSpec.ConfigValue<String> shape;
-        public final ModConfigSpec.ConfigValue<String> matchMode;
         public final ModConfigSpec.ConfigValue<String> hudPosition;
         public final ModConfigSpec.ConfigValue<String> previewColor;
         public final ModConfigSpec.IntValue previewRenderLimit;
@@ -37,9 +36,6 @@ public final class ChainMiningConfig {
             shape = builder.comment("Chain shape: shapeless, plane, or tunnel.")
                     .translation("config.chainmining.shape")
                     .defineInList("shape", "shapeless", List.of("shapeless", "plane", "tunnel"));
-            matchMode = builder.comment("Block match mode: meta, nbt, nbt_meta, or registry.")
-                    .translation("config.chainmining.match_mode")
-                    .defineInList("matchMode", "meta", List.of("meta", "nbt", "nbt_meta", "registry"));
             hudPosition = builder.comment("HUD position: top_left or top_right.")
                     .translation("config.chainmining.hud_position")
                     .defineInList("hudPosition", "top_left", List.of("top_left", "top_right"));
@@ -63,11 +59,9 @@ public final class ChainMiningConfig {
         public final ModConfigSpec.BooleanValue requireEnchantment;
         public final ModConfigSpec.IntValue maxBlocks;
         public final ModConfigSpec.DoubleValue exhaustionPerBlock;
-        public final ModConfigSpec.IntValue minFoodLevel;
         public final ModConfigSpec.BooleanValue ignoreHeldItem;
         public final ModConfigSpec.ConfigValue<List<? extends String>> toolBlacklist;
         public final ModConfigSpec.ConfigValue<List<? extends String>> blockBlacklist;
-        public final ModConfigSpec.ConfigValue<List<? extends String>> nbtMatchKeys;
 
         private Server(ModConfigSpec.Builder builder) {
             builder.push("server");
@@ -80,9 +74,6 @@ public final class ChainMiningConfig {
             exhaustionPerBlock = builder.comment("Exhaustion added for every successfully broken block.")
                     .translation("config.chainmining.exhaustion_per_block")
                     .defineInRange("exhaustionPerBlock", 0.1D, 0D, 20D);
-            minFoodLevel = builder.comment("Minimum food level required to start and continue chain mining.")
-                    .translation("config.chainmining.min_food_level")
-                    .defineInRange("minFoodLevel", 1, 0, 20);
             ignoreHeldItem = builder.comment("Allow chain mining without checking whether the held item can harvest the block.")
                     .translation("config.chainmining.ignore_held_item")
                     .define("ignoreHeldItem", false);
@@ -92,9 +83,6 @@ public final class ChainMiningConfig {
             blockBlacklist = builder.comment("Block registry IDs excluded from chain mining. Wildcards are supported.")
                     .translation("config.chainmining.block_blacklist")
                     .defineListAllowEmpty("blockBlacklist", List.of(), () -> "minecraft:obsidian", ChainMiningConfig::isString);
-            nbtMatchKeys = builder.comment("Block entity data paths compared by NBT match modes.")
-                    .translation("config.chainmining.nbt_match_keys")
-                    .defineListAllowEmpty("nbtMatchKeys", List.of("id", "tier", "type"), () -> "id", ChainMiningConfig::isString);
             builder.pop();
         }
     }

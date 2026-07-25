@@ -3,7 +3,6 @@ package github.starfall063.chainmining.network;
 import github.starfall063.chainmining.ChainMining;
 import github.starfall063.chainmining.ChainMiningConfig;
 import github.starfall063.chainmining.server.ChainMiningPreview;
-import github.starfall063.chainmining.util.BlockMatchMode;
 import github.starfall063.chainmining.util.ChainMiningStateManager;
 import github.starfall063.chainmining.util.ChainShapeMode;
 import io.netty.buffer.ByteBuf;
@@ -27,7 +26,7 @@ public final class ChainMiningNetwork {
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("1");
+        var registrar = event.registrar("2");
         registrar.playToServer(StatePayload.TYPE, StatePayload.STREAM_CODEC, ChainMiningNetwork::handleState);
         registrar.playToClient(PreviewPayload.TYPE, PreviewPayload.STREAM_CODEC, ChainMiningNetwork::handlePreview);
     }
@@ -45,7 +44,6 @@ public final class ChainMiningNetwork {
         ChainMiningStateManager.PlayerState state = ChainMiningStateManager.serverState(player.getUUID());
         state.enabled = payload.enabled();
         state.shape = payload.shape();
-        state.matchMode = payload.matchMode();
         state.neighborRange = Math.clamp(payload.neighborRange(), 1, 5);
         state.hitFace = payload.hitFace();
         state.target = payload.target();
@@ -56,7 +54,7 @@ public final class ChainMiningNetwork {
         ChainMiningStateManager.setPreview(payload.total(), payload.positions());
     }
 
-    public record StatePayload(boolean enabled, ChainShapeMode shape, BlockMatchMode matchMode, int neighborRange,
+    public record StatePayload(boolean enabled, ChainShapeMode shape, int neighborRange,
                                Direction hitFace, BlockPos target) implements CustomPacketPayload {
         public static final Type<StatePayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(ChainMining.MOD_ID, "state"));
         public static final StreamCodec<ByteBuf, StatePayload> STREAM_CODEC = new StreamCodec<>() {
@@ -64,19 +62,17 @@ public final class ChainMiningNetwork {
             public StatePayload decode(ByteBuf buffer) {
                 boolean enabled = buffer.readBoolean();
                 ChainShapeMode shape = enumValue(ChainShapeMode.values(), buffer.readUnsignedByte(), ChainShapeMode.SHAPELESS);
-                BlockMatchMode mode = enumValue(BlockMatchMode.values(), buffer.readUnsignedByte(), BlockMatchMode.META_ONLY);
                 int range = buffer.readUnsignedByte();
                 int faceIndex = buffer.readByte();
                 Direction face = enumValue(Direction.values(), faceIndex, Direction.UP);
                 BlockPos target = buffer.readBoolean() ? BlockPos.of(buffer.readLong()) : null;
-                return new StatePayload(enabled, shape, mode, range, face, target);
+                return new StatePayload(enabled, shape, range, face, target);
             }
 
             @Override
             public void encode(ByteBuf buffer, StatePayload payload) {
                 buffer.writeBoolean(payload.enabled);
                 buffer.writeByte(payload.shape.ordinal());
-                buffer.writeByte(payload.matchMode.ordinal());
                 buffer.writeByte(payload.neighborRange);
                 buffer.writeByte(payload.hitFace == null ? -1 : payload.hitFace.ordinal());
                 buffer.writeBoolean(payload.target != null);
