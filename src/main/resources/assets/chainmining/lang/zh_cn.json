@@ -18,5 +18,20 @@
   "key.chainmining.cycle_range": "切换相邻范围",
   "key.categories.chainmining": "连锁挖掘",
   "enchantment.chainmining.chainmining": "连锁挖掘",
-  "item.chainmining.chain_upgrade_core": "连锁升级核心"
+  "item.chainmining.chain_upgrade_core": "连锁升级核心",
+  "config.chainmining.shape": "连锁形状",
+  "config.chainmining.match_mode": "匹配模式",
+  "config.chainmining.hud_position": "HUD 位置",
+  "config.chainmining.preview_color": "预览颜色",
+  "config.chainmining.preview_render_limit": "预览渲染上限",
+  "config.chainmining.neighbor_range": "相邻搜索范围",
+  "config.chainmining.enable_preview": "启用预览",
+  "config.chainmining.require_enchantment": "需要连锁附魔",
+  "config.chainmining.max_blocks": "最大连锁数量",
+  "config.chainmining.exhaustion_per_block": "每方块饥饿消耗",
+  "config.chainmining.min_food_level": "最低饱食度",
+  "config.chainmining.ignore_held_item": "忽略手持物品限制",
+  "config.chainmining.tool_blacklist": "工具黑名单",
+  "config.chainmining.block_blacklist": "方块黑名单",
+  "config.chainmining.nbt_match_keys": "NBT 匹配键"
 }

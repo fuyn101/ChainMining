@@ -18,5 +18,20 @@
   "key.chainmining.cycle_range": "Cycle Neighbor Range",
   "key.categories.chainmining": "Chain Mining",
   "enchantment.chainmining.chainmining": "Chain Mining",
-  "item.chainmining.chain_upgrade_core": "Chain Upgrade Core"
+  "item.chainmining.chain_upgrade_core": "Chain Upgrade Core",
+  "config.chainmining.shape": "Chain Shape",
+  "config.chainmining.match_mode": "Match Mode",
+  "config.chainmining.hud_position": "HUD Position",
+  "config.chainmining.preview_color": "Preview Color",
+  "config.chainmining.preview_render_limit": "Preview Render Limit",
+  "config.chainmining.neighbor_range": "Neighbor Range",
+  "config.chainmining.enable_preview": "Enable Preview",
+  "config.chainmining.require_enchantment": "Require Enchantment",
+  "config.chainmining.max_blocks": "Maximum Blocks",
+  "config.chainmining.exhaustion_per_block": "Exhaustion Per Block",
+  "config.chainmining.min_food_level": "Minimum Food Level",
+  "config.chainmining.ignore_held_item": "Ignore Held Item",
+  "config.chainmining.tool_blacklist": "Tool Blacklist",
+  "config.chainmining.block_blacklist": "Block Blacklist",
+  "config.chainmining.nbt_match_keys": "NBT Match Keys"
 }
